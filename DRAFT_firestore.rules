@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // --- Global Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+
+    // --- Default Deny ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Security Blueprints ---
+    function isValidUser(data) {
+        return data.balance is number && data.role is string && (data.role == 'user' || data.role == 'admin');
+    }
+
+    // --- Rules ---
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid) && isValidUser(request.resource.data);
+    }
+
+    match /investments/{investmentId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /transactions/{transactionId} {
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+  }
+}
